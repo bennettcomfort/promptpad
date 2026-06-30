@@ -9,6 +9,8 @@ import { lightTheme, darkTheme, getSystemTheme } from '../theme';
 interface EditorProps {
   initialValue?: string;
   onChange?: (value: string) => void;
+  /** Called when the user presses Cmd+Enter / Ctrl+Enter to inject. */
+  onInject?: () => void;
 }
 
 /**
@@ -51,11 +53,15 @@ const codeLanguages = [
 
 ];
 
-export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Element {
+export function Editor({ initialValue = '', onChange, onInject }: EditorProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [value, setValue] = useState(initialValue);
   const [themeMode, setThemeMode] = useState<'light' | 'dark'>(getSystemTheme);
+
+  // Stable ref for the onInject callback to keep keymap current without recreating editor
+  const onInjectRef = useRef(onInject);
+  onInjectRef.current = onInject;
 
   // Compartment for dynamic theme reconfiguration
   const themeCompartment = useRef(new Compartment()).current;
@@ -71,11 +77,24 @@ export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Elemen
       }
     });
 
+    // Cmd+Enter / Ctrl+Enter to inject
+    const injectKeymap = keymap.of([
+      {
+        key: 'Mod-Enter',
+        preventDefault: true,
+        run: () => {
+          onInjectRef.current?.();
+          return true;
+        },
+      },
+    ]);
+
     const state = EditorState.create({
       doc: initialValue,
       extensions: [
         markdown({ codeLanguages }),
         keymap.of(defaultKeymap),
+        injectKeymap,
         updateListener,
         themeCompartment.of(themeMode === 'dark' ? darkTheme : lightTheme),
       ],
