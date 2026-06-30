@@ -4,15 +4,15 @@
 Clean transfer of context to the next agent/human (primary next executor: Kimi K2.6).
 
 ## Handoff Summary
-Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `RULES.md`, and `AGENTS.md` are written and consistent. No application code exists yet. The next action is to execute `IMPLEMENTATION_PLAN.md` starting at **Task T1**.
+T1 completed. Electron + Vite + React + TypeScript project scaffolded and verified. Next task is **T2** (harden window security defaults).
 
 ## Current Status
 | Area | Status | Notes |
 |---|---|---|
 | Product | Defined | PromptPad: macOS menu-bar Markdown prompt editor with injection |
 | Design / Planning | Complete | All 6 planning docs written |
-| Backend (Electron main) | Not started | Begin at T1 |
-| Frontend (renderer) | Not started | Begin at T5 (after foundation) |
+| Backend (Electron main) | In progress | T1 scaffold complete; T2 next |
+| Frontend (renderer) | In progress | T1 scaffold complete; T5 next |
 | Tests | Not started | Vitest planned; first tests at T7/T10 |
 | Deployment | Not started | `.dmg` via Electron Forge at T16 |
 
@@ -24,7 +24,7 @@ Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC
 - Wrote `RULES.md` and `AGENTS.md` (guardrails + agent operating contract).
 
 ## What Is In Progress
-- Nothing in code. Awaiting start of T1.
+- T1 scaffold complete. T2 (security hardening) is next.
 
 ## What Remains
 - Implement T1–T11 (M0 + M1 MVP), then T12–T14 (M2 library/search), then T15–T17 (settings/packaging/hardening). T-variables (M4) later.
@@ -56,22 +56,27 @@ Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC
 ## Files Changed Recently
 | File | Change Summary | Reason |
 |---|---|---|
-| IDEAS.md | Authored | Brainstorm output |
-| SPEC.md | Authored | Product spec |
-| ARCHITECTURE.md | Authored | Technical design |
-| IMPLEMENTATION_PLAN.md | Authored | Task plan for Kimi K2.6 |
-| RULES.md | Authored | Guardrails |
-| AGENTS.md | Authored | Agent operating contract |
+| `package.json` | Created | Project manifest with Electron Forge + React deps |
+| `forge.config.ts` | Created | Forge config with Vite plugin + DMG maker |
+| `vite.*.config.ts` | Created | Vite configs for main/preload/renderer |
+| `tsconfig.json` | Created | Strict TypeScript config |
+| `eslint.config.mjs` | Created | ESLint flat config with TS + globals |
+| `src/main/index.ts` | Created | Main process entry (basic window) |
+| `src/preload/index.ts` | Created | Preload with empty contextBridge allow-list |
+| `src/renderer/` | Created | React entry + App.tsx showing "PromptPad" |
+| `src/types/` | Created | Vite env + module declarations |
 
 ## Tests Run
 | Command | Result | Notes |
 |---|---|---|
-| — | Not Run | No code yet |
+| `npm run lint` | ✅ Pass | ESLint clean |
+| `npx tsc --noEmit` | ✅ Pass | Strict TS clean |
+| `npm start` | ✅ Pass | App launches, shows "PromptPad" |
 
 ## Recommended Next Steps
-1. (Optional) `git init` and commit these planning docs.
-2. Start `IMPLEMENTATION_PLAN.md` **Task T1** (scaffold Electron + Vite + React + TS).
-3. Proceed task-by-task; stop at checkpoint C0 after T3.
+1. Start **T2** (harden window security defaults) — enforce `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
+2. Then **T3** (menu-bar tray + hidden lifecycle).
+3. Stop at checkpoint **C0** after T3 for human review.
 
 ## Context for Next Agent
 - You are Kimi K2.6. Read `AGENTS.md` first; it constrains you to one task at a time with evidence-based verification. The biggest risk is doing too much at once — don't. Build M1 before anything else.
