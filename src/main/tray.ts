@@ -32,9 +32,6 @@ export function createTray(): void {
   ]);
 
   tray.setContextMenu(contextMenu);
-
-  // Clicking the tray icon toggles the quick window
-  tray.on('click', () => toggleQuickWindow());
 }
 
 export function destroyTray(): void {
