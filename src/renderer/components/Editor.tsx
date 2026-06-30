@@ -1,18 +1,64 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Compartment } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { defaultKeymap } from '@codemirror/commands';
+import { LanguageDescription } from '@codemirror/language';
+import { lightTheme, darkTheme, getSystemTheme } from '../theme';
 
 interface EditorProps {
   initialValue?: string;
   onChange?: (value: string) => void;
 }
 
+/**
+ * Lazy-load language support for fenced code blocks.
+ * CodeMirror's markdown extension uses LanguageDescription objects
+ * which can carry an async load() method.
+ */
+const codeLanguages = [
+  LanguageDescription.of({
+    name: 'javascript',
+    alias: ['js'],
+    async load() {
+      const { javascript } = await import('@codemirror/lang-javascript');
+      return javascript();
+    },
+  }),
+  LanguageDescription.of({
+    name: 'typescript',
+    alias: ['ts'],
+    async load() {
+      const { javascript } = await import('@codemirror/lang-javascript');
+      return javascript({ typescript: true });
+    },
+  }),
+  LanguageDescription.of({
+    name: 'python',
+    alias: ['py'],
+    async load() {
+      const { python } = await import('@codemirror/lang-python');
+      return python();
+    },
+  }),
+  LanguageDescription.of({
+    name: 'json',
+    async load() {
+      const { json } = await import('@codemirror/lang-json');
+      return json();
+    },
+  }),
+
+];
+
 export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [value, setValue] = useState(initialValue);
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(getSystemTheme);
+
+  // Compartment for dynamic theme reconfiguration
+  const themeCompartment = useRef(new Compartment()).current;
 
   useEffect(() => {
     if (!containerRef.current || viewRef.current) return;
@@ -28,51 +74,10 @@ export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Elemen
     const state = EditorState.create({
       doc: initialValue,
       extensions: [
-        markdown(),
+        markdown({ codeLanguages }),
         keymap.of(defaultKeymap),
         updateListener,
-        EditorView.theme({
-          '&': {
-            fontSize: '14px',
-            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace',
-          },
-          '.cm-content': {
-            padding: '12px 16px',
-            lineHeight: '1.6',
-          },
-          // Headings
-          '.cm-heading': {
-            fontWeight: 'bold',
-            color: '#1a1a1a',
-          },
-          '.cm-heading-1': { fontSize: '1.5em' },
-          '.cm-heading-2': { fontSize: '1.3em' },
-          '.cm-heading-3': { fontSize: '1.15em' },
-          // Emphasis
-          '.cm-emphasis': { fontStyle: 'italic' },
-          '.cm-strong': { fontWeight: 'bold' },
-          // Links
-          '.cm-link': {
-            color: '#2563eb',
-            textDecoration: 'underline',
-          },
-          // Code inline
-          '.cm-inline-code': {
-            fontFamily: 'SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace',
-            backgroundColor: 'rgba(0,0,0,0.05)',
-            padding: '1px 4px',
-            borderRadius: '3px',
-            fontSize: '0.92em',
-          },
-          // Lists
-          '.cm-list-bullet': {
-            color: '#666',
-          },
-          // Fenced code block markers
-          '.cm-code-block': {
-            fontFamily: 'SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace',
-          },
-        }),
+        themeCompartment.of(themeMode === 'dark' ? darkTheme : lightTheme),
       ],
     });
 
@@ -89,7 +94,7 @@ export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Elemen
     };
   }, []);
 
-  // Update editor content when initialValue prop changes (e.g. loading a draft)
+  // Update editor content when initialValue prop changes
   useEffect(() => {
     const view = viewRef.current;
     if (!view || view.state.doc.toString() === initialValue) return;
@@ -102,6 +107,28 @@ export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Elemen
       },
     });
   }, [initialValue]);
+
+  // Listen for system theme changes
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      setThemeMode(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  // Apply theme change to the editor via compartment reconfiguration
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+
+    view.dispatch({
+      effects: themeCompartment.reconfigure(
+        themeMode === 'dark' ? darkTheme : lightTheme,
+      ),
+    });
+  }, [themeMode]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -119,7 +146,7 @@ export function Editor({ initialValue = '', onChange }: EditorProps): JSX.Elemen
           userSelect: 'none',
         }}
       >
-        {value.length} chars
+        {value.length} chars · {themeMode} mode
       </div>
     </div>
   );
