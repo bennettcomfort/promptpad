@@ -1,44 +1,36 @@
-import { app, BrowserWindow } from 'electron';
-import path from 'node:path';
+import { app } from 'electron';
 import started from 'electron-squirrel-startup';
+import { createTray, destroyTray } from './tray';
+import { getQuickWindow, showQuickWindow, destroyQuickWindow } from './windows';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
   app.quit();
 }
 
-const createWindow = (): void => {
-  const mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      preload: path.join(__dirname, 'preload.js'),
-    },
-  });
+// Hide dock icon so the app is menu-bar–only.
+if (app.dock) {
+  app.dock.hide();
+}
 
-  // Load the remote URL for development or the local html file for production.
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
-  } else {
-    mainWindow.loadFile(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
-  }
-
-
-};
-
-app.on('ready', createWindow);
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+app.on('ready', () => {
+  // Pre-create the quick window (hidden) so first show is instant.
+  getQuickWindow();
+  createTray();
 });
 
+// On macOS, re-showing the app (e.g. from Finder) should toggle the window.
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
-    createWindow();
-  }
+  showQuickWindow();
+});
+
+// Prevent default quit when windows are closed; menu-bar apps stay alive.
+app.on('window-all-closed', () => {
+  // Menu-bar apps stay alive even when all windows are hidden.
+  // On macOS this is the default behavior; no-op here for clarity.
+});
+
+app.on('before-quit', () => {
+  destroyQuickWindow();
+  destroyTray();
 });
