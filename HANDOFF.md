@@ -4,7 +4,7 @@
 Clean transfer of context to the next agent/human (primary next executor: Kimi K2.6).
 
 ## Handoff Summary
-T1–T4 completed. Global shortcut ⌥⌘Space opens the Quick window and captures the frontmost app. Next task is **T5** (CodeMirror 6 editor with live Markdown preview).
+T1–T6 completed. CM6 editor with live Markdown, code highlighting (js/ts/py/json), and light/dark themes following system appearance. Global shortcut ⌥⌘Space captures frontmost app. Next: T7 injection service.
 
 ## Current Status
 | Area | Status | Notes |
@@ -24,7 +24,7 @@ T1–T4 completed. Global shortcut ⌥⌘Space opens the Quick window and captur
 - Wrote `RULES.md` and `AGENTS.md` (guardrails + agent operating contract).
 
 ## What Is In Progress
-- T5: CodeMirror 6 editor with live Markdown preview.
+- T7: Injection service — frontmost capture + clipboard paste via osascript.
 
 ## What Remains
 - Implement T1–T11 (M0 + M1 MVP), then T12–T14 (M2 library/search), then T15–T17 (settings/packaging/hardening). T-variables (M4) later.
@@ -75,10 +75,9 @@ T1–T4 completed. Global shortcut ⌥⌘Space opens the Quick window and captur
 | Window visible on launch | ✅ false | Hidden-by-default confirmed |
 
 ## Recommended Next Steps
-1. **T5**: Install CodeMirror 6, wire markdown language + live preview styling.
-2. Then **T6**: Code-block syntax highlighting + light/dark themes.
-3. Then **T7**: Injection service (frontmost capture + clipboard paste).
-4. Stop at **🛑 CHECKPOINT C1** after T8 for injection testing.
+1. **T7**: Implement injection service (clipboard stash/restore, osascript paste, Vitest tests).
+2. Then **T8**: Wire core loop (IPC inject + window:hide channels).
+3. Stop at **🛑 CHECKPOINT C1** after T8 for injection testing.
 
 ## Context for Next Agent
 - You are Kimi K2.6. Read `AGENTS.md` first; it constrains you to one task at a time with evidence-based verification. The biggest risk is doing too much at once — don't. Build M1 before anything else.
