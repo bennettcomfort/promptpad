@@ -9,14 +9,24 @@ if (started) {
 }
 
 app.on('ready', () => {
-  // Hide dock icon so the app is menu-bar–only. Must be done after ready.
+  // eslint-disable-next-line no-console
+  console.log('[PromptPad] App ready');
+
+  // Hide dock icon so the app is menu-bar–only.
   if (app.dock) {
     app.dock.hide();
+    // eslint-disable-next-line no-console
+    console.log('[PromptPad] Dock icon hidden');
   }
 
   // Pre-create the quick window (hidden) so first show is instant.
   getQuickWindow();
+  // eslint-disable-next-line no-console
+  console.log('[PromptPad] Quick window created (hidden)');
+
   createTray();
+  // eslint-disable-next-line no-console
+  console.log('[PromptPad] Tray created');
 });
 
 // On macOS, re-showing the app (e.g. from Finder) should toggle the window.
