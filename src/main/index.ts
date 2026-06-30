@@ -2,6 +2,7 @@ import { app } from 'electron';
 import started from 'electron-squirrel-startup';
 import { createTray, destroyTray } from './tray';
 import { getQuickWindow, showQuickWindow, destroyQuickWindow } from './windows';
+import { registerShortcut, unregisterShortcut } from './shortcut';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -27,6 +28,8 @@ app.on('ready', () => {
   createTray();
   // eslint-disable-next-line no-console
   console.log('[PromptPad] Tray created');
+
+  registerShortcut();
 });
 
 // On macOS, re-showing the app (e.g. from Finder) should toggle the window.
@@ -41,6 +44,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  unregisterShortcut();
   destroyQuickWindow();
   destroyTray();
 });
