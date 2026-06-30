@@ -1,20 +1,13 @@
-import { Tray, Menu, nativeImage, app } from 'electron';
-import path from 'node:path';
+import { Tray, Menu, app } from 'electron';
 import { showQuickWindow, toggleQuickWindow } from './windows';
+import { createTrayIcon } from './trayIcon';
 
 let tray: Tray | null = null;
 
 export function createTray(): void {
   if (tray) return;
 
-  // Resolve icon for both development (__dirname inside .vite/build) and production.
-  const iconPath = MAIN_WINDOW_VITE_DEV_SERVER_URL
-    ? path.join(__dirname, '../../assets/trayIconTemplate.svg')
-    : path.join(process.resourcesPath, 'assets/trayIconTemplate.svg');
-  const icon = nativeImage.createFromPath(iconPath);
-  // macOS: template images automatically invert for dark menu bar
-  icon.setTemplateImage(true);
-
+  const icon = createTrayIcon();
   tray = new Tray(icon);
   tray.setToolTip('PromptPad');
 

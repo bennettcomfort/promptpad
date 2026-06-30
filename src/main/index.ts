@@ -8,12 +8,12 @@ if (started) {
   app.quit();
 }
 
-// Hide dock icon so the app is menu-bar–only.
-if (app.dock) {
-  app.dock.hide();
-}
-
 app.on('ready', () => {
+  // Hide dock icon so the app is menu-bar–only. Must be done after ready.
+  if (app.dock) {
+    app.dock.hide();
+  }
+
   // Pre-create the quick window (hidden) so first show is instant.
   getQuickWindow();
   createTray();
