@@ -4,15 +4,15 @@
 Clean transfer of context to the next agent/human (primary next executor: Kimi K2.6).
 
 ## Handoff Summary
-T1 completed. Electron + Vite + React + TypeScript project scaffolded and verified. Next task is **T2** (harden window security defaults).
+T1–T3 completed (M0 foundation). App is a menu-bar-only Electron app with a hidden reusable window, tray icon, and hardened security defaults. Next is **🛑 CHECKPOINT C0** — human should confirm the app launches as a menu-bar app before continuing to T4.
 
 ## Current Status
 | Area | Status | Notes |
 |---|---|---|
 | Product | Defined | PromptPad: macOS menu-bar Markdown prompt editor with injection |
 | Design / Planning | Complete | All 6 planning docs written |
-| Backend (Electron main) | In progress | T1 scaffold complete; T2 next |
-| Frontend (renderer) | In progress | T1 scaffold complete; T5 next |
+| Backend (Electron main) | M0 complete | T1–T3 done; T4 (global shortcut) next after C0 |
+| Frontend (renderer) | M0 complete | T1–T3 done; T5 (CM6 editor) next after shortcut |
 | Tests | Not started | Vitest planned; first tests at T7/T10 |
 | Deployment | Not started | `.dmg` via Electron Forge at T16 |
 
@@ -24,7 +24,7 @@ T1 completed. Electron + Vite + React + TypeScript project scaffolded and verifi
 - Wrote `RULES.md` and `AGENTS.md` (guardrails + agent operating contract).
 
 ## What Is In Progress
-- T1 scaffold complete. T2 (security hardening) is next.
+- M0 foundation complete. Awaiting **🛑 CHECKPOINT C0** human confirmation.
 
 ## What Remains
 - Implement T1–T11 (M0 + M1 MVP), then T12–T14 (M2 library/search), then T15–T17 (settings/packaging/hardening). T-variables (M4) later.
@@ -56,27 +56,31 @@ T1 completed. Electron + Vite + React + TypeScript project scaffolded and verifi
 ## Files Changed Recently
 | File | Change Summary | Reason |
 |---|---|---|
-| `package.json` | Created | Project manifest with Electron Forge + React deps |
-| `forge.config.ts` | Created | Forge config with Vite plugin + DMG maker |
-| `vite.*.config.ts` | Created | Vite configs for main/preload/renderer |
-| `tsconfig.json` | Created | Strict TypeScript config |
-| `eslint.config.mjs` | Created | ESLint flat config with TS + globals |
-| `src/main/index.ts` | Created | Main process entry (basic window) |
-| `src/preload/index.ts` | Created | Preload with empty contextBridge allow-list |
-| `src/renderer/` | Created | React entry + App.tsx showing "PromptPad" |
-| `src/types/` | Created | Vite env + module declarations |
+| `src/main/index.ts` | Rewritten | Menu-bar lifecycle: no dock, tray, hidden window |
+| `src/main/tray.ts` | Created | Tray controller with Open/Settings/Quit menu |
+| `src/main/windows.ts` | Created | Window manager: create hidden, show/hide/toggle |
+| `assets/trayIconTemplate.svg` | Created | macOS template tray icon |
+| `src/preload/preload.ts` | Renamed | Was `index.ts`; aligns with build output filename |
+| `src/main/index.ts` | Modified | Security flags: contextIsolation, nodeIntegration, sandbox |
+| `src/renderer/index.html` | Modified | Tightened CSP |
 
 ## Tests Run
 | Command | Result | Notes |
 |---|---|---|
 | `npm run lint` | ✅ Pass | ESLint clean |
 | `npx tsc --noEmit` | ✅ Pass | Strict TS clean |
-| `npm start` | ✅ Pass | App launches, shows "PromptPad" |
+| `npm start` | ✅ Pass | App launches; window starts hidden; tray created |
+| `window.require` check | ✅ undefined | Node access blocked in renderer |
+| `window.api` check | ✅ object | contextBridge surface present |
+| Window visible on launch | ✅ false | Hidden-by-default confirmed |
 
 ## Recommended Next Steps
-1. Start **T2** (harden window security defaults) — enforce `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
-2. Then **T3** (menu-bar tray + hidden lifecycle).
-3. Stop at checkpoint **C0** after T3 for human review.
+1. **🛑 CHECKPOINT C0** — Human runs `npm start` and confirms:
+   - No Dock icon appears
+   - Tray icon appears in menu bar
+   - Clicking tray icon toggles the window
+   - Tray "Quit" exits the app
+2. After C0 passes, start **T4** (global shortcut opens Quick window).
 
 ## Context for Next Agent
 - You are Kimi K2.6. Read `AGENTS.md` first; it constrains you to one task at a time with evidence-based verification. The biggest risk is doing too much at once — don't. Build M1 before anything else.
