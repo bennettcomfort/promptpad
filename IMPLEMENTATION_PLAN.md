@@ -18,6 +18,15 @@ Read this section fully before writing any code. It is tuned for how an agentic 
 ## Implementation Strategy
 Vertical slices toward the MVP core loop (hotkey → scratch → inject) as early as possible, then storage, then the library (P1). Foundation first (must compile and launch), then the riskiest piece (injection) early so its unknowns surface before more UI is built. Tests accompany logic tasks (Vitest for pure logic, manual matrix for OS-level injection). Each milestone ends in a runnable app.
 
+## Design decisions applied (2026-06-30 review)
+Six decisions from the design review (`DESIGN_DECISIONS.md`) are folded into the tasks below. Tags `D1`–`D6` mark where each lands:
+- **D1** Post-inject window splits by result: success → stays hidden + draft to Recents; failure → re-show with error. (T8.5)
+- **D2** Accessibility "not granted" is a first-class **non-restoring** copy-only branch, not a paste failure. (T9)
+- **D3** Granted-path hardening: frontmost-verification guard before paste; restore delay 150→~300ms; delays settings-tunable. (T8.5, T15)
+- **D4** Path-as-id; all durable per-prompt state lives in frontmatter; no uuids. (T10)
+- **D5** Watcher: self-write suppression + debounce; dirty buffer wins over disk. (T13)
+- **D6** Recents in app data, count-capped at 50, captured on hide/inject (deduped); privacy NFR scoped to library prompts. (T11)
+
 ## Assumptions
 - macOS 14+ dev machine with Xcode command line tools, Node LTS (≥20), and git installed.
 - Network access available for `npm install`.
@@ -118,7 +127,7 @@ graph TD
 - Files: `src/main/injection.ts`, `src/main/applescript/` (script strings).
 - Steps:
   1. `getFrontmostApp()` via `osascript` (`System Events` → first process whose `frontmost` is true). Call this when the hotkey fires (wire into T4).
-  2. `inject(text)`: stash `clipboard.readText()`/`readImage()`; `clipboard.writeText(text)`; hide Quick window; `activate` the captured target app via `osascript`; run `tell application "System Events" to keystroke "v" using command down`; after ~120ms restore the original clipboard.
+  2. `inject(text)`: stash `clipboard.readText()`/`readImage()`; `clipboard.writeText(text)`; hide Quick window; `activate` the captured target app via `osascript`; run `tell application "System Events" to keystroke "v" using command down`; restore the original clipboard after a delay (see T8.5 — D3 raises this to ~300ms; the window is already hidden so the wait is imperceptible).
   3. Text is **only** placed on the clipboard — never interpolated into the AppleScript string.
 - Verify: unit-test the script-builder produces fixed scripts with no text interpolation (Vitest). Functional test deferred to C1.
 - Test plan: Vitest for script construction + clipboard stash/restore logic (mock clipboard).
@@ -132,16 +141,29 @@ graph TD
   3. After inject, hide the window.
 - Verify: build passes; IPC roundtrip logs success. Full OS test at C1.
 
-🛑 CHECKPOINT C1 — Human grants Accessibility permission and tests injection into Cursor, VS Code, Terminal, and a browser chat box. Record pass/fail per app in `HANDOFF.md`.
+### Task T8.5: Injection loop correctness (D1 + D3) — corrective
+- Objective: Fix the two latent injection bugs surfaced in the design review before the C1 manual matrix, so C1 tests a correct loop.
+- Files: `src/main/injection.ts`, `src/preload/preload.ts`, `src/renderer/App.tsx`.
+- Context: the as-built `inject()` (1) re-shows the Quick window on **every** outcome, stealing focus back from the just-injected target; and (2) uses fixed `delay(80)`/`delay(150)` that can paste into the wrong app or restore the clipboard before the paste lands.
+- Steps:
+  1. **D1 — split by result.** On **success**, leave the Quick window hidden (remove the trailing `showQuickWindow()`); the draft is handed to Recents (T11). On **failure** (activate/paste error), re-show the window so the error banner is visible.
+  2. **D3 — frontmost guard.** Before sending ⌘V, re-query the frontmost app and confirm it matches `getCapturedAppName()`. On mismatch, abort the paste and fall through to copy-only (T9) rather than paste blind into the wrong window.
+  3. **D3 — restore delay.** Raise the post-paste restore delay from 150ms to ~300ms.
+  4. Extend `InjectionResult` with a `mode?: 'paste' | 'copy-only'` field (consumed by T9 and the renderer status line).
+- Verify: Vitest covers the result-branch logic (success vs failure paths, frontmost-mismatch → copy-only) with mocked `osascript`/clipboard. Paste output.
+- Test plan: Vitest unit (mock clipboard + script runner).
 
-### Task T9: Accessibility permission UX + copy-only fallback
-- Objective: Detect missing permission; degrade to copy-only with clear guidance; offer keystroke fallback on paste failure.
+🛑 CHECKPOINT C1 — Human grants Accessibility permission and tests injection into Cursor, VS Code, Terminal, and a browser chat box. Confirm: focus stays in the target after a successful inject (D1), the prior clipboard is restored, and pasting never lands in the wrong app (D3). Record pass/fail per app in `HANDOFF.md`.
+
+### Task T9: Accessibility permission UX + copy-only fallback (D2)
+- Objective: Make "Accessibility not granted" a first-class, **non-destructive** outcome — not a paste failure — and offer a keystroke fallback when paste itself fails.
 - Files: `src/main/injection.ts`, a small renderer status/toast component, `src/main/permissions.ts`.
 - Steps:
-  1. Check Accessibility trust (`systemPreferences.isTrustedAccessibilityClient(false)`).
-  2. If untrusted: skip paste, leave text on clipboard, show "copied — grant access" message linking to System Settings.
-  3. Add per-character keystroke-typing fallback (`keystroke <text>`) selectable/auto on paste failure.
-- Verify: with permission revoked, inject shows copy-only message and clipboard contains the text; paste screenshot.
+  1. **Check up front.** At the top of `inject()`, call `systemPreferences.isTrustedAccessibilityClient(false)` (no prompt).
+  2. **Non-restoring copy-only branch (D2).** If untrusted: write text to the clipboard, **skip** activate/paste/restore entirely, and return `{ ok: true, mode: 'copy-only' }`. Crucially, do **not** stash or restore the clipboard in this branch — the prompt text staying on the clipboard is the feature. Only the granted (paste) path stashes + restores.
+  3. **Surfacing (D2).** Explain the permission on **first run**; trigger the actual OS prompt **lazily on the first inject attempt** via `isTrustedAccessibilityClient(true)`. The renderer copy-only status reads e.g. *"Copied — paste manually (⌘V). Grant Accessibility to auto-paste."* with a button that calls the prompting check.
+  4. **Keystroke fallback.** Add a per-character keystroke-typing fallback (`keystroke <text>`) selectable in settings / auto-engaged on a genuine paste failure (distinct from copy-only).
+- Verify: with permission revoked, inject returns `mode: 'copy-only'`, the clipboard contains the prompt text (old clipboard NOT restored), and the renderer shows the copy-only message; paste screenshot + Vitest for the branch.
 
 ### Task T10: File storage — read/write `.md` with frontmatter
 - Objective: Save/load prompts as `.md` files with YAML frontmatter inside a storage root.
@@ -150,16 +172,19 @@ graph TD
   1. On first run, pick a storage root (dialog); persist it (electron-store). Default suggested path.
   2. `savePrompt({id?,title,tags,body,folder})` writes atomically (temp + rename) with `gray-matter` frontmatter; `listPrompts()`/`getPrompt(id)` read them; `id` = path relative to root.
   3. Constrain all paths within the root (reject traversal).
-- Verify: Vitest unit tests for frontmatter round-trip and path-traversal rejection; integration test writes then reads a file in a temp dir. Paste test output.
+  4. **D4 — identity & state location.** Path-as-id is just a lookup key; do **not** mint app-specific uuids (preserves portable plain `.md`). All *durable* per-prompt state (`title`, `tags[]`, `pinned`, `created`, `updated`) lives in frontmatter so it survives external rename/move automatically. Never key durable state in a side-table by path. Treat an external rename as delete+create.
+- Verify: Vitest unit tests for frontmatter round-trip and path-traversal rejection; integration test writes then reads a file in a temp dir. Confirm a renamed file retains its `pinned`/`tags` (state rode along in frontmatter). Paste test output.
 - Test plan: Vitest unit + integration (temp dir).
 
-### Task T11: Recents (auto-saved scratch drafts)
-- Objective: Every scratch session is retained and promotable to the library.
-- Files: `src/main/store/recents.ts`, renderer Recents list, IPC.
+### Task T11: Recents (auto-saved scratch drafts) (D6)
+- Objective: Every scratch session is retained and promotable to the library, with bounded, transparent local storage.
+- Files: `src/main/store/recents.ts`, renderer Recents list + "Clear Recents" action, IPC.
 - Steps:
-  1. On inject or window-hide with non-empty content, append `{content, timestamp}` to Recents (electron-store/JSON), capped (e.g., last 50).
-  2. Renderer can list Recents, reopen one into the editor, promote (save via T10), or discard.
-- Verify: Vitest for add/cap/list logic; manual: scratch → inject → reopen from Recents. Paste output.
+  1. **Storage (D6).** Recents live in app data (electron-store/JSON) — a different class from curated library prompts; keep them out of the portable folder and the search index.
+  2. **Capture trigger (D6).** On **inject** and on **window-hide** with non-empty content, append `{content, timestamp}`; **dedupe identical consecutive content** (not per-keystroke).
+  3. **Retention (D6).** Count-capped at **50**, pruned oldest-first.
+  4. Renderer can list Recents, reopen one into the editor, promote (save via T10), or discard; add a visible **"Clear Recents"** action.
+- Verify: Vitest for add/dedupe/cap/list logic; manual: scratch → inject → reopen from Recents; Clear Recents empties the store. Paste output.
 
 🛑 CHECKPOINT C2 — Human confirms MVP (M1) is usable daily. Update `HANDOFF.md` with status before M2.
 
@@ -173,11 +198,14 @@ graph TD
 - Steps: build the window; read index from main; render folder tree (directories) + tag filter; open a prompt into an editor; edit/save/delete.
 - Verify: create prompts in 2 folders with tags; library shows tree + filters by tag; paste screenshot.
 
-### Task T13: In-memory index + chokidar watcher
-- Objective: Authoritative in-memory index; refresh on external edits.
+### Task T13: In-memory index + chokidar watcher (D5)
+- Objective: Authoritative in-memory index; refresh on external edits without echoing the app's own writes or clobbering an open buffer.
 - Files: `src/main/store/index.ts`, `src/main/store/watcher.ts`.
-- Steps: build index on launch; watch root with chokidar (debounced ~150ms); push `index:changed` to renderers.
-- Verify: edit a `.md` externally → library updates without restart; Vitest for index build. Paste output.
+- Steps:
+  1. Build index on launch; watch root with chokidar (debounced ~150–200ms); push `index:changed` to renderers.
+  2. **Self-write suppression (D5).** When the app writes path `P` (T10's atomic temp+rename), record its expected mtime/hash; drop watcher events for `P` that match a recent self-write. Do **not** globally pause the watcher during writes (would miss a real external edit landing mid-save).
+  3. **Conflict rule (D5).** Never auto-clobber a dirty editor buffer. If the open prompt changes on disk and the buffer is **clean**, silently reload the disk version; if **dirty**, keep the user's text and surface a quiet "changed on disk" indicator.
+- Verify: edit a `.md` externally → library updates without restart; saving from the app does **not** trigger a self-refresh loop; an external edit to a dirty open buffer shows the indicator instead of overwriting. Vitest for index build + self-write suppression. Paste output.
 
 ### Task T14: Fuzzy quick-picker (Fuse.js)
 - Objective: Type in the Quick window to fuzzy-search saved prompts; Enter injects the selected one; pinned first.
@@ -232,6 +260,8 @@ None — greenfield, no existing data. Prompt files are forward-compatible Markd
 |---|---|---|---|
 | Injection unreliable in some apps | Med | High | Early C1 matrix; keystroke fallback (T9); copy-only mode |
 | Focus not restored after hiding window | Med | High | Explicit `activate` of captured app (T7); validate at C1 |
+| Paste lands in the wrong app (timing/activation race) | Med | High | Frontmost-verification guard before paste, abort to copy-only on mismatch (D3/T8.5) |
+| Clipboard restored before paste lands (drops paste) | Med | Med | Restore delay raised to ~300ms; settings-tunable (D3/T8.5) |
 | Hotkey conflicts | Med | Med | Detect + reconfigure (T4/T15) |
 | iCloud/Dropbox sync conflicts on `.md` | Low | Med | Atomic writes; watcher refresh; warn on missing root |
 | Electron bundle bloat / slow window | Low | Med | CM6 over Monaco; reuse hidden window; lazy Library |
@@ -239,6 +269,8 @@ None — greenfield, no existing data. Prompt files are forward-compatible Markd
 
 ## Open Questions
 - [ ] Final app name (placeholder: PromptPad).
-- [ ] Recents cap value (default 50) — confirm at T11.
+- [x] Recents cap value — **resolved: 50, oldest-first prune** (D6).
+- [x] Post-inject window behavior — **resolved: success hidden / failure re-show** (D1).
+- [x] Recents storage location — **resolved: app data; privacy NFR scoped to library prompts** (D6).
 - [ ] Pre-warm Library window or lazy-create (default lazy) — confirm at T12.
 - [ ] React vs Svelte (default React per ARCHITECTURE) — locked unless a checkpoint revisits it.

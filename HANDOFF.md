@@ -4,7 +4,9 @@
 Clean transfer of context to the next agent/human (primary next executor: Kimi K2.6).
 
 ## Handoff Summary
-T1–T6 completed. CM6 editor with live Markdown, code highlighting (js/ts/py/json), and light/dark themes following system appearance. Global shortcut ⌥⌘Space captures frontmost app. Next: T7 injection service.
+T1–T8 completed. CM6 editor with Markdown highlighting (js/ts/py/json), light/dark themes, IPC wire-up (inject + window:hide via contextBridge), Cmd+Enter keybinding. Global shortcut ⌥⌘Space captures the frontmost app. Injection service uses clipboard-only text transfer (no string interpolation). 10 Vitest tests pass.
+
+🛑 **CHECKPOINT C1 reached** — injection flow needs manual testing.
 
 ## Current Status
 | Area | Status | Notes |
@@ -24,7 +26,8 @@ T1–T6 completed. CM6 editor with live Markdown, code highlighting (js/ts/py/js
 - Wrote `RULES.md` and `AGENTS.md` (guardrails + agent operating contract).
 
 ## What Is In Progress
-- T7: Injection service — frontmost capture + clipboard paste via osascript.
+- 🛑 CHECKPOINT C1: Manual injection testing required.
+- Blocked pending human confirmation that the full flow works: hotkey → type prompt → Cmd+Enter → text appears in target app.
 
 ## What Remains
 - Implement T1–T11 (M0 + M1 MVP), then T12–T14 (M2 library/search), then T15–T17 (settings/packaging/hardening). T-variables (M4) later.
@@ -75,9 +78,15 @@ T1–T6 completed. CM6 editor with live Markdown, code highlighting (js/ts/py/js
 | Window visible on launch | ✅ false | Hidden-by-default confirmed |
 
 ## Recommended Next Steps
-1. **T7**: Implement injection service (clipboard stash/restore, osascript paste, Vitest tests).
-2. Then **T8**: Wire core loop (IPC inject + window:hide channels).
-3. Stop at **🛑 CHECKPOINT C1** after T8 for injection testing.
+1. **HUMAN: Test the injection flow** (checkpoint C1):
+   - Run `npm start`
+   - Focus any text-capable app (Notes, TextEdit, browser input)
+   - Press ⌥⌘Space → Quick window opens
+   - Type some Markdown, press Cmd+Enter (or click Inject button)
+   - Verify text appears in the target app
+   - Verify your original clipboard is restored after injection
+2. If injection works, proceed to **T9: Prompt store** (folder picker, .md files, frontmatter parsing).
+3. Then T10–T12 build out prompts/Library/Recents.
 
 ## Context for Next Agent
 - You are Kimi K2.6. Read `AGENTS.md` first; it constrains you to one task at a time with evidence-based verification. The biggest risk is doing too much at once — don't. Build M1 before anything else.
