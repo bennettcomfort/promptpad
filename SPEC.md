@@ -41,11 +41,11 @@ PromptPad is a lightweight macOS menu-bar app for writing Markdown prompts and i
 | FR-002 | Live Markdown rendering | P0 | Headings, bold/italic, lists, links, and code blocks render as the user types in the editor |
 | FR-003 | Code-block syntax highlighting | P0 | Fenced code blocks are highlighted by language; unknown/no language falls back to plain monospace |
 | FR-004 | Light/dark themes | P0 | User can switch theme; app also follows system appearance by default |
-| FR-005 | Inject into last focused app | P0 | A single action sets the clipboard to the prompt text, restores focus to the previously frontmost app, pastes (⌘V), then restores the prior clipboard contents |
+| FR-005 | Inject into last focused app | P0 | A single action sets the clipboard to the prompt text, restores focus to the previously frontmost app, verifies that app is actually frontmost before pasting (aborts to copy-only on mismatch — D3), pastes (⌘V), then restores the prior clipboard after ~300ms. On success the Quick window stays hidden and focus rests in the target app; on failure the window re-shows with an error (D1) |
 | FR-006 | Keystroke-typing fallback | P0 | If paste fails or is disabled for the target, the app can type the text via synthesized keystrokes; user can choose the method in settings |
 | FR-007 | Plain `.md` file storage | P0 | Saved prompts are individual `.md` files in a user-chosen root folder; tags/metadata stored as YAML frontmatter; folders map to real subdirectories |
 | FR-008 | Choose/change storage folder | P0 | User can pick the prompt root folder on first run and change it later; existing files are read in place |
-| FR-009 | Auto-saved scratch drafts ("Recents") | P0 | Every scratch session is retained in a Recents list; a draft can be promoted (saved) into the library or discarded |
+| FR-009 | Auto-saved scratch drafts ("Recents") | P0 | Scratch content is captured on inject and on window-hide (deduped, not per-keystroke), retained in a Recents list capped at 50 (oldest pruned), stored in app data; a draft can be promoted (saved) into the library, discarded, or cleared in bulk via "Clear Recents" (D6) |
 | FR-010 | Menu-bar presence | P0 | App lives in the macOS menu bar with quick access to open windows, settings, and quit; optional launch-at-login |
 | FR-011 | Settings: hotkey, theme, inject method, storage folder | P0 | All four are configurable and persist across restarts |
 | FR-012 | Library window | P1 | A separate window lists saved prompts with folder tree and tag filter; opening it does not block the quick window |
@@ -60,7 +60,7 @@ PromptPad is a lightweight macOS menu-bar app for writing Markdown prompts and i
 | Performance | Quick window appears in ≤300ms from hotkey; typing latency imperceptible; cold launch ≤2s |
 | Footprint | Lightweight: minimal idle CPU; modest memory for an Electron app; small menu-bar footprint |
 | Security | No network calls required for core features; no telemetry without explicit opt-in |
-| Privacy | Prompt content stays local in the user's folder; clipboard is restored after injection; never persist clipboard contents elsewhere |
+| Privacy | **Library prompt** content stays local in the user's chosen folder; clipboard is restored after a successful paste-mode injection; never persist clipboard contents elsewhere. Scratch **Recents** are retained locally in app data (a different class from library prompts) and are user-clearable via "Clear Recents" — this is the one deliberate exception to "content only lives in the chosen folder" (D6). In copy-only mode the prior clipboard is intentionally **not** restored, because the prompt text must remain on the clipboard for manual paste (D2). |
 | Accessibility | Requires macOS Accessibility permission for injection; degrade gracefully (copy-only) if not granted |
 | Reliability | Injection restores prior focus and clipboard even on partial failure; file writes are atomic to avoid corruption |
 | Compatibility | Minimum macOS 14 (Sonoma); target current macOS (14/15+) |
@@ -124,7 +124,8 @@ PromptPad is a lightweight macOS menu-bar app for writing Markdown prompts and i
 ## Error States
 | Scenario | Expected Behavior | User Message |
 |---|---|---|
-| Accessibility not granted | Switch to copy-only mode | "Injection needs Accessibility access. Prompt copied to clipboard — paste manually, or grant access in System Settings." |
+| Accessibility not granted | Switch to copy-only mode; leave prompt text on the clipboard and do **not** restore the prior clipboard (D2) | "Copied — paste manually (⌘V). Grant Accessibility to auto-paste." |
+| Target app not frontmost at paste time | Abort the ⌘V keystroke and fall back to copy-only rather than paste into the wrong app (D3) | "Couldn't confirm the target app — prompt copied to clipboard, paste manually." |
 | Injection paste fails | Offer keystroke fallback | "Couldn't paste into the app. Try keystroke typing, or paste manually." |
 | Storage folder unavailable | Block writes, keep data safe | "Your prompt folder isn't available. Reconnect it or choose a new folder." |
 | File write fails | Abort save, keep draft | "Couldn't save this prompt. Your draft is still in Recents." |
@@ -145,9 +146,9 @@ PromptPad is a lightweight macOS menu-bar app for writing Markdown prompts and i
 
 ## Open Questions
 - [ ] Final app name (PromptPad is a placeholder).
-- [ ] Exact Recents retention (count or age limit) before pruning.
-- [ ] Should injection auto-dismiss the quick window always, or be configurable?
-- [ ] Native injection approach (native module vs AppleScript) — decided in `ARCHITECTURE.md`.
+- [x] Exact Recents retention — **resolved: count cap of 50, oldest pruned first** (D6).
+- [x] Should injection auto-dismiss the quick window — **resolved: yes on success (stays hidden); re-shows only on failure** (D1).
+- [x] Native injection approach — **resolved: AppleScript/`osascript`** (see `ARCHITECTURE.md`).
 
 ## Spec Approval Checklist
 - [x] Goals are clear

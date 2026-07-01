@@ -79,9 +79,9 @@ flowchart TD
 ## Data Model
 | Entity | Fields | Relationships | Notes |
 |---|---|---|---|
-| Prompt | `id` (relative file path), `title`, `tags[]`, `pinned`, `created`, `updated`, `body` (markdown) | Belongs to a Folder (directory) | Persisted as a `.md` file with YAML frontmatter; `id`/path is canonical |
+| Prompt | `id` (relative file path), `title`, `tags[]`, `pinned`, `created`, `updated`, `body` (markdown) | Belongs to a Folder (directory) | Persisted as a `.md` file with YAML frontmatter; path-as-id is a lookup key only — **all durable state lives in frontmatter**, no app-minted uuid, so state survives external rename (D4) |
 | Folder | `path`, `name` | Contains Prompts and subfolders | Real directory under storage root |
-| Recent draft | `content`, `timestamp` | None | Stored in app data (electron-store/JSON), not in the library folder |
+| Recent draft | `content`, `timestamp` | None | Stored in app data (electron-store/JSON), not in the library folder; **count-capped at 50**, oldest pruned, deduped on consecutive identical content; user-clearable (D6) |
 | Settings | `hotkey`, `theme`, `injectMethod`, `storageRoot`, `launchAtLogin` | None | electron-store |
 
 Example prompt file:
@@ -106,7 +106,7 @@ All calls are typed and exposed to renderers through `contextBridge` in preload.
 | `prompts:save` | renderer→main | Create/update `.md` | `{ id?, title, tags, body, folder }` → `Prompt` |
 | `prompts:delete` | renderer→main | Delete file | `{ id }` → `ok` |
 | `recents:list` / `recents:add` | renderer→main | Manage scratch drafts | draft data |
-| `inject` | renderer→main | Inject text into prior app | `{ text, method? }` → `{ status }` |
+| `inject` | renderer→main | Inject text into prior app | `{ text, method? }` → `{ ok, mode? } \| { ok:false, error, phase }` (D1/D2) |
 | `settings:get` / `settings:set` | renderer→main | Read/update config | settings object |
 | `index:changed` | main→renderer | Push index updates from watcher | `Prompt[]` |
 | `window:hide` | renderer→main | Dismiss quick window | `{}` |
@@ -114,22 +114,27 @@ All calls are typed and exposed to renderers through `contextBridge` in preload.
 ## State Management
 - **Source of truth:** the `.md` files on disk; the main process holds the authoritative in-memory index built from them.
 - **Renderer state:** ephemeral UI state only (current draft, search query, selection) via React state / a small store (Zustand). Renderers request data via IPC and subscribe to `index:changed`.
-- **Cache/invalidation:** index rebuilt incrementally on watcher events (debounced ~150ms). Atomic writes (write temp file, rename) prevent partial reads.
+- **Cache/invalidation:** index rebuilt incrementally on watcher events (debounced ~150–200ms). Atomic writes (write temp file, rename) prevent partial reads. The watcher uses **self-write suppression** — the app records the expected mtime/hash of each file it writes and drops matching watcher events, so saves don't echo back as external edits (D5). When a file open in a renderer changes on disk, a **clean** buffer auto-reloads but a **dirty** buffer is never clobbered — the renderer keeps the user's text and shows a quiet "changed on disk" indicator (D5).
 
 ## Authentication / Authorization
 Not applicable — single-user local app, no accounts, no server. "Authorization" reduces to macOS permissions (Accessibility for injection; file access to the chosen folder).
 
 ## Injection Mechanism (detail)
-Primary (paste method):
+The injection result is typed: `{ ok: true; mode: 'paste' | 'copy-only' } | { ok: false; error: string; phase: string }`. The `mode` field tells the renderer whether to show "Injected ✓" or the copy-only guidance (D2).
+
+**Permission gate first (D2):** at the top of `inject()`, check `systemPreferences.isTrustedAccessibilityClient(false)`. If **not trusted**, take the copy-only branch: write text to the clipboard, **skip** stash/activate/paste/restore entirely, and return `{ ok: true, mode: 'copy-only' }`. Copy-only deliberately does **not** stash or restore the clipboard — the prompt text must stay on the clipboard for manual paste. (First run explains the permission; the OS prompt is triggered lazily on the first inject via `isTrustedAccessibilityClient(true)`.)
+
+Primary (paste method), taken only when Accessibility is granted:
 1. On hotkey, **before** showing the Quick window, the main process records the current frontmost app via `osascript` (`System Events` → first process whose `frontmost` is true).
-2. On inject: read & stash current clipboard; set clipboard to the prompt text (Electron `clipboard`).
-3. Hide the Quick window so focus returns to the recorded target app; re-activate the target app via `osascript` if needed.
+2. On inject: read & stash current clipboard; set clipboard to the prompt text (Electron `clipboard`); hide the Quick window so focus returns to the recorded target app; re-activate the target app via `osascript`.
+3. **Frontmost-verification guard (D3):** re-query the frontmost app and confirm it matches the captured target before pasting. On mismatch, abort the keystroke and fall back to copy-only — pasting blind into the wrong window is a data-leak-shaped failure.
 4. `osascript` → `tell application "System Events" to keystroke "v" using command down`.
-5. After a short delay, restore the original clipboard contents.
+5. After ~300ms (D3; tunable via settings), restore the original clipboard contents.
+6. **Window behavior by result (D1):** on success the Quick window stays hidden and the draft is handed to Recents — focus rests in the target app. On failure (activate/paste error) the window is re-shown so the error banner is visible.
 
-Fallback (keystroke typing): `osascript` `keystroke <text>` (typed character-by-character) for targets that ignore ⌘V. Selectable in settings or auto-engaged on paste failure.
+Fallback (keystroke typing): `osascript` `keystroke <text>` (typed character-by-character) for targets that ignore ⌘V. Selectable in settings or auto-engaged on a genuine paste failure (distinct from the copy-only permission path).
 
-Permission handling: if Accessibility is not granted, skip steps 3–5, leave text on the clipboard, and surface copy-only status with a link to System Settings.
+The fixed timing constants (activation delay, ~300ms restore delay) are settings-tunable so a slow machine can raise them without a rebuild (D3).
 
 ## Security Considerations
 - Secrets management: none required; no API keys, no network.
@@ -148,8 +153,9 @@ Permission handling: if Accessibility is not granted, skip steps 3–5, leave te
 ## Reliability / Failure Modes
 | Failure | Impact | Mitigation |
 |---|---|---|
-| Accessibility denied | Injection unavailable | Copy-only mode + clear guidance |
-| Target app closed before paste | Paste misfires | Detect missing target; leave text on clipboard, notify |
+| Accessibility denied | Injection unavailable | Non-restoring copy-only mode + clear guidance (D2) |
+| Target app closed / not frontmost before paste | Paste misfires or lands in wrong app | Frontmost-verification guard; abort to copy-only, leave text on clipboard, notify (D3) |
+| Clipboard restored before paste lands | Paste drops | ~300ms restore delay, settings-tunable (D3) |
 | `osascript` paste fails | Text not inserted | Auto-offer keystroke fallback |
 | Storage folder unmounted (iCloud) | Reads/writes fail | Detect, block writes, prompt to reconnect/re-point |
 | Partial file write | Corrupt prompt | Atomic write (temp + rename) |
@@ -185,6 +191,6 @@ Permission handling: if Accessibility is not granted, skip steps 3–5, leave te
 
 ## Open Technical Questions
 - [ ] React vs Svelte final call (recommended: React; revisit if bundle size becomes a concern).
-- [ ] Recents storage: electron-store vs a small JSON/SQLite file — pick during implementation.
-- [ ] Re-activating the target app: rely on window hide returning focus, or explicitly `activate` via `osascript`? Validate with a focus test across Cursor/VS Code/Terminal/browser.
+- [x] Recents storage — **resolved: app data (electron-store/JSON), count-capped at 50** (D6).
+- [x] Re-activating the target app — **resolved: explicitly `activate` via `osascript`, then verify frontmost before pasting** (D3). Validate the focus path across Cursor/VS Code/Terminal/browser at C1.
 - [ ] Whether to pre-warm the Library window or lazy-create it.

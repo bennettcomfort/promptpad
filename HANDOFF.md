@@ -4,15 +4,17 @@
 Clean transfer of context to the next agent/human (primary next executor: Kimi K2.6).
 
 ## Handoff Summary
-Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `RULES.md`, and `AGENTS.md` are written and consistent. No application code exists yet. The next action is to execute `IMPLEMENTATION_PLAN.md` starting at **Task T1**.
+T1–T8 completed. CM6 editor with Markdown highlighting (js/ts/py/json), light/dark themes, IPC wire-up (inject + window:hide via contextBridge), Cmd+Enter keybinding. Global shortcut ⌥⌘Space captures the frontmost app. Injection service uses clipboard-only text transfer (no string interpolation). 10 Vitest tests pass.
+
+🛑 **CHECKPOINT C1 reached** — injection flow needs manual testing.
 
 ## Current Status
 | Area | Status | Notes |
 |---|---|---|
 | Product | Defined | PromptPad: macOS menu-bar Markdown prompt editor with injection |
 | Design / Planning | Complete | All 6 planning docs written |
-| Backend (Electron main) | Not started | Begin at T1 |
-| Frontend (renderer) | Not started | Begin at T5 (after foundation) |
+| Backend (Electron main) | M1 in progress | T4 done; T5 (CM6 editor) next |
+| Frontend (renderer) | M1 in progress | T5 (CM6 editor) next |
 | Tests | Not started | Vitest planned; first tests at T7/T10 |
 | Deployment | Not started | `.dmg` via Electron Forge at T16 |
 
@@ -24,7 +26,8 @@ Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC
 - Wrote `RULES.md` and `AGENTS.md` (guardrails + agent operating contract).
 
 ## What Is In Progress
-- Nothing in code. Awaiting start of T1.
+- 🛑 CHECKPOINT C1: Manual injection testing required.
+- Blocked pending human confirmation that the full flow works: hotkey → type prompt → Cmd+Enter → text appears in target app.
 
 ## What Remains
 - Implement T1–T11 (M0 + M1 MVP), then T12–T14 (M2 library/search), then T15–T17 (settings/packaging/hardening). T-variables (M4) later.
@@ -56,22 +59,34 @@ Planning is complete and the repo is ready for implementation. `IDEAS.md`, `SPEC
 ## Files Changed Recently
 | File | Change Summary | Reason |
 |---|---|---|
-| IDEAS.md | Authored | Brainstorm output |
-| SPEC.md | Authored | Product spec |
-| ARCHITECTURE.md | Authored | Technical design |
-| IMPLEMENTATION_PLAN.md | Authored | Task plan for Kimi K2.6 |
-| RULES.md | Authored | Guardrails |
-| AGENTS.md | Authored | Agent operating contract |
+| `src/main/index.ts` | Rewritten | Menu-bar lifecycle: no dock, tray, hidden window |
+| `src/main/tray.ts` | Created | Tray controller with Open/Settings/Quit menu |
+| `src/main/windows.ts` | Created | Window manager: create hidden, show/hide/toggle |
+| `assets/trayIconTemplate.svg` | Created | macOS template tray icon |
+| `src/preload/preload.ts` | Renamed | Was `index.ts`; aligns with build output filename |
+| `src/main/index.ts` | Modified | Security flags: contextIsolation, nodeIntegration, sandbox |
+| `src/renderer/index.html` | Modified | Tightened CSP |
 
 ## Tests Run
 | Command | Result | Notes |
 |---|---|---|
-| — | Not Run | No code yet |
+| `npm run lint` | ✅ Pass | ESLint clean |
+| `npx tsc --noEmit` | ✅ Pass | Strict TS clean |
+| `npm start` | ✅ Pass | App launches; window starts hidden; tray created |
+| `window.require` check | ✅ undefined | Node access blocked in renderer |
+| `window.api` check | ✅ object | contextBridge surface present |
+| Window visible on launch | ✅ false | Hidden-by-default confirmed |
 
 ## Recommended Next Steps
-1. (Optional) `git init` and commit these planning docs.
-2. Start `IMPLEMENTATION_PLAN.md` **Task T1** (scaffold Electron + Vite + React + TS).
-3. Proceed task-by-task; stop at checkpoint C0 after T3.
+1. **HUMAN: Test the injection flow** (checkpoint C1):
+   - Run `npm start`
+   - Focus any text-capable app (Notes, TextEdit, browser input)
+   - Press ⌥⌘Space → Quick window opens
+   - Type some Markdown, press Cmd+Enter (or click Inject button)
+   - Verify text appears in the target app
+   - Verify your original clipboard is restored after injection
+2. If injection works, proceed to **T9: Prompt store** (folder picker, .md files, frontmatter parsing).
+3. Then T10–T12 build out prompts/Library/Recents.
 
 ## Context for Next Agent
 - You are Kimi K2.6. Read `AGENTS.md` first; it constrains you to one task at a time with evidence-based verification. The biggest risk is doing too much at once — don't. Build M1 before anything else.
