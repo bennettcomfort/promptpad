@@ -69,48 +69,59 @@ export function Editor({ initialValue = '', onChange, onInject }: EditorProps): 
   useEffect(() => {
     if (!containerRef.current || viewRef.current) return;
 
-    const updateListener = EditorView.updateListener.of((update) => {
-      if (update.docChanged) {
-        const newValue = update.state.doc.toString();
-        setValue(newValue);
-        onChange?.(newValue);
-      }
-    });
+    try {
+      // eslint-disable-next-line no-console
+      console.log('[Editor] Mounting CM6 editor...');
 
-    // Cmd+Enter / Ctrl+Enter to inject
-    const injectKeymap = keymap.of([
-      {
-        key: 'Mod-Enter',
-        preventDefault: true,
-        run: () => {
-          onInjectRef.current?.();
-          return true;
+      const updateListener = EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          const newValue = update.state.doc.toString();
+          setValue(newValue);
+          onChange?.(newValue);
+        }
+      });
+
+      // Cmd+Enter / Ctrl+Enter to inject
+      const injectKeymap = keymap.of([
+        {
+          key: 'Mod-Enter',
+          preventDefault: true,
+          run: () => {
+            onInjectRef.current?.();
+            return true;
+          },
         },
-      },
-    ]);
+      ]);
 
-    const state = EditorState.create({
-      doc: initialValue,
-      extensions: [
-        markdown({ codeLanguages }),
-        keymap.of(defaultKeymap),
-        injectKeymap,
-        updateListener,
-        themeCompartment.of(themeMode === 'dark' ? darkTheme : lightTheme),
-      ],
-    });
+      const state = EditorState.create({
+        doc: initialValue,
+        extensions: [
+          markdown({ codeLanguages }),
+          keymap.of(defaultKeymap),
+          injectKeymap,
+          updateListener,
+          themeCompartment.of(themeMode === 'dark' ? darkTheme : lightTheme),
+        ],
+      });
 
-    const view = new EditorView({
-      state,
-      parent: containerRef.current,
-    });
+      const view = new EditorView({
+        state,
+        parent: containerRef.current,
+      });
 
-    viewRef.current = view;
+      viewRef.current = view;
 
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-    };
+      // eslint-disable-next-line no-console
+      console.log('[Editor] CM6 editor mounted successfully');
+
+      return () => {
+        view.destroy();
+        viewRef.current = null;
+      };
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[Editor] Failed to mount CM6 editor:', err);
+    }
   }, []);
 
   // Update editor content when initialValue prop changes

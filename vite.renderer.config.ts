@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import path from 'node:path';
 
 export default defineConfig({
   root: './src/renderer',
@@ -9,7 +10,7 @@ export default defineConfig({
     sourcemap: true,
     minify: false,
     rollupOptions: {
-      input: './index.html',
+      input: path.resolve(__dirname, 'src/renderer/index.html'),
     },
   },
 });

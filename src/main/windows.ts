@@ -13,7 +13,6 @@ export function getQuickWindow(): BrowserWindow {
     height: 480,
     show: false,
     titleBarStyle: 'hiddenInset',
-    vibrancy: 'sidebar',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -21,6 +20,17 @@ export function getQuickWindow(): BrowserWindow {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+
+  // Open DevTools in dev mode so we can see renderer errors
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    quickWindow.webContents.openDevTools({ mode: 'detach' });
+    // Forward renderer console to main process so we can debug
+    quickWindow.webContents.on('console-message', (_event, level, message) => {
+      const prefix = ['verbose','info','warning','error'][level] ?? 'log';
+      // eslint-disable-next-line no-console
+      console.log(`[Renderer ${prefix}] ${message}`);
+    });
+  }
 
   quickWindow.on('close', (event) => {
     // Hide instead of destroy so the window can be reused
